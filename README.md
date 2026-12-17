@@ -1,5 +1,7 @@
 # Maltese word-form frequencies
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25338652.svg)](https://doi.org/10.5281/zenodo.25338652)
+
 Frequency lists of Maltese word forms, counted from the Maltese web corpus
 **MaCoCu-mt 2.0**. Free to use, including commercially, under
 **CC BY 4.0**.
@@ -92,4 +94,4 @@ See `CITATION.cff`, or the "Cite this repository" button on GitHub.
 Each release is archived on Zenodo with a DOI.
 
 > OGAMIUS (2026). *Maltese word-form frequencies from MaCoCu-mt 2.0*
-> (version 1.0.0) [Data set]. https://github.com/OGAMIUS/maltese-word-frequencies
+> (version 1.0.0) [Data set]. Zenodo. https://doi.org/10.5281/zenodo.25338652
