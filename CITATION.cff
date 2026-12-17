@@ -7,6 +7,7 @@ date-released: "2026-12-17"
 authors:
   - name: "OGAMIUS"
 license: CC-BY-4.0
+doi: "10.5281/zenodo.25338652"
 repository-code: "https://github.com/OGAMIUS/maltese-word-frequencies"
 keywords:
   - Maltese
@@ -53,4 +54,3 @@ references:
       name: "CLARIN.SI"
     url: "http://hdl.handle.net/11356/1803"
     license: CC0-1.0
-doi: "10.5281/zenodo.25338652"
