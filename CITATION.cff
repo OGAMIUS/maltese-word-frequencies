@@ -1,0 +1,55 @@
+cff-version: 1.2.0
+message: "If you use these lists, please cite them as below, and cite the source corpus MaCoCu-mt 2.0."
+type: dataset
+title: "Maltese word-form frequencies from MaCoCu-mt 2.0"
+version: "1.0.0"
+date-released: "2026-12-17"
+authors:
+  - name: "OGAMIUS"
+license: CC-BY-4.0
+repository-code: "https://github.com/OGAMIUS/maltese-word-frequencies"
+keywords:
+  - Maltese
+  - word frequency
+  - frequency list
+  - corpus
+  - readability
+references:
+  - type: dataset
+    title: "Maltese web corpus MaCoCu-mt 2.0"
+    authors:
+      - family-names: "Bañón"
+        given-names: "Marta"
+      - family-names: "Chichirau"
+        given-names: "Malina"
+      - family-names: "Esplà-Gomis"
+        given-names: "Miquel"
+      - family-names: "Forcada"
+        given-names: "Mikel L."
+      - family-names: "Galiano-Jiménez"
+        given-names: "Aarón"
+      - family-names: "García-Romero"
+        given-names: "Cristian"
+      - family-names: "Kuzman"
+        given-names: "Taja"
+      - family-names: "Ljubešić"
+        given-names: "Nikola"
+      - family-names: "van Noord"
+        given-names: "Rik"
+      - family-names: "Pla Sempere"
+        given-names: "Leopoldo"
+      - family-names: "Ramírez-Sánchez"
+        given-names: "Gema"
+      - family-names: "Rupnik"
+        given-names: "Peter"
+      - family-names: "Suchomel"
+        given-names: "Vít"
+      - family-names: "Toral"
+        given-names: "Antonio"
+      - family-names: "Zaragoza-Bernabeu"
+        given-names: "Jaume"
+    year: 2023
+    publisher:
+      name: "CLARIN.SI"
+    url: "http://hdl.handle.net/11356/1803"
+    license: CC0-1.0

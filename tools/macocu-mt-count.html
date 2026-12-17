@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Maltese word-form frequencies from MaCoCu-mt 2.0</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; color: #1d1d1f; }
+  h1 { font-size: 1.4rem; }
+  .box { border: 1px solid #ccc; border-radius: 8px; padding: 1rem; margin: 1rem 0; }
+  button { font-size: 1rem; padding: .5rem 1.2rem; border-radius: 6px; border: 1px solid #555; background: #f3f3f3; cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  #bar { height: 10px; background: #e5e5e5; border-radius: 5px; overflow: hidden; margin: .6rem 0; }
+  #bar > div { height: 100%; width: 0; background: #2f6fde; transition: width .3s; }
+  textarea { width: 100%; height: 14rem; font-family: ui-monospace, monospace; font-size: .85rem; }
+  .ok { color: #11763a; font-weight: 600; }
+  .err { color: #b3261e; font-weight: 600; }
+  small { color: #555; }
+</style>
+</head>
+<body>
+<h1>Maltese word-form frequencies from MaCoCu-mt 2.0</h1>
+<p><small>Whole corpus; paragraphs flagged <code>sensitive</code> (personal data) are skipped; «ʼ» (U+02BC) is read as an apostrophe.</small></p>
+<p>The page counts in your browser: the file is not sent anywhere. Use Chrome or Edge.</p>
+
+<div class="box">
+  <p><b>1.</b> Choose the downloaded <code>MaCoCu-mt-2.0.xml.zip</code> (no need to unzip it):</p>
+  <input type="file" id="file" accept=".zip">
+  <p><b>2.</b> <button id="go" disabled>Start counting</button> <button id="stop" disabled>Stop</button></p>
+  <div id="bar"><div></div></div>
+  <div id="status"><small>Waiting for a file…</small></div>
+</div>
+
+<div class="box" id="done" hidden>
+  <p class="ok">Done.</p>
+  <p><b>3.</b> Download both files: <a id="dl" download="mt_50k.txt">mt_50k.txt</a> (the 50,000 most frequent forms) and <a id="dlfull" download="mt_full.txt">mt_full.txt</a> (every form seen 3 times or more).</p>
+  <p><b>4.</b> The run report:</p>
+  <textarea id="report" readonly></textarea>
+</div>
+
+<script>
+'use strict';
+const MAX_WORDS = Infinity;         // version 2: the whole corpus
+const TOP = 50_000;                // the FrequencyWords-style file
+const MIN_COUNT = 3;               // the full list keeps forms seen 3 times or more
+const NOT_SENSITIVE = new Set(['', 'no', 'false', '0', 'none']);
+const BAD_QUALITY = new Set(['bad', 'short', 'boilerplate', 'low', 'junk']);
+const WORD = /[\p{L}\p{M}]+/gu;     // the extension's tokenizer: a hyphen or apostrophe ends a form
+
+const $ = id => document.getElementById(id);
+let stopRequested = false;
+
+$('file').addEventListener('change', () => { $('go').disabled = !$('file').files.length; });
+$('stop').addEventListener('click', () => { stopRequested = true; });
+$('go').addEventListener('click', () => run($('file').files[0]).catch(e => {
+  $('status').innerHTML = '<span class="err">Error: ' + e.message + '</span>';
+  $('go').disabled = false; $('stop').disabled = true;
+}));
+
+function cyrb53(str) {              // 53-bit string hash, for dropping repeated paragraphs
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+}
+
+function unescapeXml(s) {
+  return s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, e) => {
+    if (e[0] === '#') return String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10));
+    return { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e.toLowerCase()];
+  });
+}
+
+// Offset where the compressed data of the first file in the zip begins.
+async function dataStart(file) {
+  const head = new DataView(await file.slice(0, 30).arrayBuffer());
+  if (head.getUint32(0, true) !== 0x04034b50) throw new Error('not a zip file');
+  const method = head.getUint16(8, true);
+  if (method !== 8) throw new Error('unsupported compression method (' + method + ')');
+  const nameLen = head.getUint16(26, true), extraLen = head.getUint16(28, true);
+  const name = new TextDecoder().decode(await file.slice(30, 30 + nameLen).arrayBuffer());
+  return { start: 30 + nameLen + extraLen, name };
+}
+
+async function countParagraphs(stream, onProgress) {
+  const counts = new Map();
+  const seen = new Set();
+  const stats = { paragraphs: 0, kept: 0, other_lang: 0, low_quality: 0, sensitive: 0, duplicates: 0, empty: 0 };
+  const sensValues = new Map();
+  const attrNames = new Map();
+  const langValues = new Map();
+  let words = 0, buf = '';
+  const reader = stream.getReader();
+  const P = /<p(\s[^>]*)?>([\s\S]*?)<\/p>/g;
+  const ATTR = /([\w:-]+)\s*=\s*"([^"]*)"/g;
+  outer:
+  while (true) {
+    let r;
+    try { r = await reader.read(); }
+    catch (e) { if (stats.kept) break; throw e; }       // trailing zip directory after the data
+    if (r.done) break;
+    buf += r.value;
+    let last = 0, m;
+    P.lastIndex = 0;
+    while ((m = P.exec(buf))) {
+      last = P.lastIndex;
+      stats.paragraphs++;
+      const attrs = {};
+      for (const a of (m[1] || '').matchAll(ATTR)) {
+        const k = a[1].toLowerCase(); attrs[k] = a[2].toLowerCase();
+        attrNames.set(k, (attrNames.get(k) || 0) + 1);
+      }
+      const lang = attrs.lang || attrs.language || attrs.lang_id || '';
+      if (lang) langValues.set(lang, (langValues.get(lang) || 0) + 1);
+      if (lang && !lang.startsWith('mt')) { stats.other_lang++; continue; }
+      const q = attrs.quality || attrs.class || attrs.cfclass || '';
+      if (q && BAD_QUALITY.has(q)) { stats.low_quality++; continue; }
+      const sens = attrs.sensitive || '';
+      sensValues.set(sens, (sensValues.get(sens) || 0) + 1);
+      if (!NOT_SENSITIVE.has(sens)) { stats.sensitive++; continue; }   // personal data flagged by the corpus
+      // U+02BC (modifier letter apostrophe) is a letter for Unicode; in Maltese it is the apostrophe of «taʼ», so it ends a word
+      const text = unescapeXml(m[2].replace(/<[^>]+>/g, ' ')).replace(/\u02BC/g, "'").trim();
+      if (!text) { stats.empty++; continue; }
+      const h = cyrb53(text);
+      if (seen.has(h)) { stats.duplicates++; continue; }
+      seen.add(h);
+      const toks = text.toLowerCase().match(WORD) || [];
+      for (const t of toks) counts.set(t, (counts.get(t) || 0) + 1);
+      words += toks.length;
+      stats.kept++;
+      if (words >= MAX_WORDS || stopRequested) { reader.cancel().catch(() => {}); break outer; }
+    }
+    buf = buf.slice(last);
+    if (buf.length > 5_000_000) buf = buf.slice(-1_000_000);   // safety: never hold a runaway tail
+    onProgress(words, stats);
+  }
+  return { counts, stats, words, attrNames, langValues, sensValues };
+}
+
+async function run(file) {
+  stopRequested = false;
+  $('go').disabled = true; $('stop').disabled = false; $('done').hidden = true;
+  const t0 = performance.now();
+  const { start, name } = await dataStart(file);
+  let bytesRead = 0; const total = file.size - start;
+  const counter = new TransformStream({ transform(chunk, c) { bytesRead += chunk.byteLength; c.enqueue(chunk); } });
+  const stream = file.slice(start).stream().pipeThrough(counter)
+    .pipeThrough(new DecompressionStream('deflate-raw'))
+    .pipeThrough(new TextDecoderStream());
+  const res = await countParagraphs(stream, (words, s) => {
+    const pct = Math.min(100, 100 * bytesRead / total);
+    $('bar').firstElementChild.style.width = pct.toFixed(1) + '%';
+    $('status').innerHTML = `Read ${pct.toFixed(0)} % of the archive · words counted: <b>${words.toLocaleString('en')}</b> · paragraphs kept: ${s.kept.toLocaleString('en')} · other languages: ${s.other_lang.toLocaleString('en')} · sensitive: ${s.sensitive.toLocaleString('en')}`;
+  });
+  $('status').innerHTML += '<br><small>Sorting…</small>';
+  await new Promise(r => setTimeout(r, 50));
+  const all = [...res.counts.entries()].filter(e => e[1] >= MIN_COUNT).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
+  const top = all.slice(0, TOP);
+  const toText = list => list.map(([w, n]) => `${w} ${n}`).join('\n') + '\n';
+  $('dl').href = URL.createObjectURL(new Blob([toText(top)], { type: 'text/plain;charset=utf-8' }));
+  $('dlfull').href = URL.createObjectURL(new Blob([toText(all)], { type: 'text/plain;charset=utf-8' }));
+  const sec = ((performance.now() - t0) / 1000).toFixed(0);
+  const fmt = m => JSON.stringify(Object.fromEntries([...m.entries()].sort((a, b) => b[1] - a[1]).slice(0, 12)));
+  $('report').value = [
+    `source: ${file.name} → ${name}`,
+    `running words counted: ${res.words.toLocaleString('en')}; distinct forms: ${res.counts.size.toLocaleString('en')}`,
+    ...Object.entries(res.stats).map(([k, v]) => `${k}: ${v.toLocaleString('en')}`),
+    `paragraph attributes seen: ${fmt(res.attrNames)}`,
+    `language values seen: ${fmt(res.langValues)}`,
+    `sensitive values seen: ${fmt(res.sensValues)}`,
+    `forms with count >= ${MIN_COUNT}: ${all.length.toLocaleString('en')}`,
+    `stopped by hand: ${stopRequested}`,
+    `time: ${sec} s`,
+    `top 40: ${top.slice(0, 40).map(e => e[0]).join(' ')}`,
+    `page version: 2`,
+  ].join('\n');
+  $('bar').firstElementChild.style.width = '100%';
+  $('done').hidden = false; $('go').disabled = false; $('stop').disabled = true;
+}
+</script>
+</body>
+</html>

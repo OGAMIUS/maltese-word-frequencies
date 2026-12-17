@@ -1,0 +1,27 @@
+Run report of tools/macocu-mt-count.html (page version 2), 2026-12-17
+
+source: MaCoCu-mt-2.0.xml.zip → MaCoCu-mt-2.0.xml
+running words counted: 391,098,286; distinct forms: 1,187,576
+paragraphs: 10,615,733
+kept: 7,659,049
+other_lang: 268,417
+low_quality: 2,669,763
+sensitive: 16,473
+duplicates: 2,031
+empty: 0
+paragraph attributes seen: {"id":10615733,"quality":10615733,"lm_score":10615733,"sensitive":10615733,"lang":7945970,"heading":2034305}
+language values seen: {"mt":7677553,"it":60195,"en":58755,"pl":26748,"es":26522,"hu":24402,"su":11556,"eo":7817,"sl":7661,"fr":7397,"et":4618,"fi":4484}
+sensitive values seen: {"no":7661080,"yes":16473}
+forms with count >= 3: 423,869
+stopped by hand: false
+time: 420 s
+top 40: l li u ta il tal huwa fil ma biex għall dan fuq għal f mill jew minn huma b fl hija ħafna aktar jekk it kif se iżda tista tiegħek mhux xi din tiegħu hemm dawn dwar biss mod
+page version: 2
+
+Checks made afterwards:
+- mt_50k.txt is exactly the first 50,000 lines of mt_full.txt.
+- Every line is "form count"; every form is lower-case letters or marks only;
+  no form appears twice; lines are sorted by count, then by form.
+- Sum of counts in mt_full.txt: 390,183,860 (the remaining 914,426 running
+  words belong to forms seen once or twice).
+- No form contains U+02BC.
